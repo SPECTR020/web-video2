@@ -10,7 +10,7 @@ export default async (req) => {
     const store = getStore("video-store");
     const body = await req.json();
     const { action } = body;
-    const ADMIN_PASS = Netlify.env.get("ADMIN_PASSWORD") || "Ldtyc4709.,";
+    const ADMIN_PASS = Netlify.env.get("ADMIN_PASSWORD") || "admin1234";
 
     // --- 1. CLIENTES ---
     if (action === "login") {
@@ -27,7 +27,8 @@ export default async (req) => {
         return Response.json({ error: "Tu acceso ha caducado." }, { status: 403 });
       }
 
-      if (user.activeToken && now - user.lastPing < 15000) {
+      // Margen de 45 segundos acorde al heartbeat de 30s
+      if (user.activeToken && now - user.lastPing < 45000) {
         return Response.json({ error: "Esta cuenta ya está abierta en otro dispositivo." }, { status: 409 });
       }
 
@@ -39,6 +40,7 @@ export default async (req) => {
       const token = crypto.randomUUID();
       user.activeToken = token;
       user.lastPing = now;
+      user.screenInfo = { state: "Entrando...", videoPos: "-", device: "-" };
       await store.setJSON(`user:${username}`, user);
 
       return Response.json({
@@ -49,7 +51,7 @@ export default async (req) => {
     }
 
     if (action === "heartbeat") {
-      const { username, token } = body;
+      const { username, token, screenInfo } = body;
       const user = await store.get(`user:${username}`, { type: "json" });
 
       if (!user || Date.now() > user.expiresAt) {
@@ -62,6 +64,9 @@ export default async (req) => {
       }
 
       user.lastPing = Date.now();
+      if (screenInfo) {
+        user.screenInfo = screenInfo;
+      }
       await store.setJSON(`user:${username}`, user);
       return Response.json({ valid: true });
     }
@@ -95,7 +100,8 @@ export default async (req) => {
         password,
         expiresAt: Date.now() + minutes * 60 * 1000,
         activeToken: null,
-        lastPing: 0
+        lastPing: 0,
+        screenInfo: null
       });
       return Response.json({ ok: true });
     }
