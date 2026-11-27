@@ -155,9 +155,11 @@
     let pingInterval = null;
     let timerInterval = null;
     let wmInterval = null;
+    let firstPingTimeout = null;
     let isBlackout = false;
     let wmTop = 20;
     let wmLeft = 20;
+    let failedChecks = 0;
 
     async function login() {
       const username = document.getElementById("username").value.trim();
@@ -186,6 +188,7 @@
         currentUser = username;
         currentToken = data.token;
         expiresAt = data.expiresAt;
+        failedChecks = 0;
 
         document.getElementById("login-box").style.display = "none";
         document.getElementById("player-box").style.display = "block";
@@ -224,7 +227,6 @@
         return;
       }
 
-      // Carga instantánea en streaming con intento CORS para permitir captura en admin
       container.innerHTML = "";
       const video = document.createElement("video");
       video.src = url;
@@ -249,7 +251,6 @@
       container.appendChild(video);
     }
 
-    // Marca de agua dinámica con el nombre del usuario
     function startWatermark(user) {
       const wrapper = document.getElementById("video-container");
       const wm = document.createElement("div");
@@ -265,7 +266,6 @@
       }, 3500);
     }
 
-    // Bloqueo en negro si sale de la pestaña o pierde el foco
     document.addEventListener("visibilitychange", () => {
       const wrapper = document.getElementById("video-container");
       if (!wrapper) return;
@@ -296,7 +296,6 @@
       }
     });
 
-    // Liberar sesión automáticamente si el usuario cierra la pestaña o recarga
     window.addEventListener("pagehide", () => {
       if (currentUser && currentToken) {
         const payload = JSON.stringify({
@@ -308,61 +307,64 @@
       }
     });
 
-    // Captura visual de lo que hay dentro de la página en ese instante
     function capturePageView() {
-      const canvas = document.createElement("canvas");
-      canvas.width = 360;
-      canvas.height = 220;
-      const ctx = canvas.getContext("2d");
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 360;
+        canvas.height = 220;
+        const ctx = canvas.getContext("2d");
 
-      ctx.fillStyle = "#0d0d0d";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#0d0d0d";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      ctx.fillStyle = "#18181b";
-      ctx.fillRect(15, 10, 330, 22);
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "10px sans-serif";
-      ctx.fillText("Sesión activa", 22, 24);
-      ctx.fillText(document.getElementById("timer").textContent, 215, 24);
+        ctx.fillStyle = "#18181b";
+        ctx.fillRect(15, 10, 330, 22);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "10px sans-serif";
+        ctx.fillText("Sesión activa", 22, 24);
+        ctx.fillText(document.getElementById("timer").textContent, 215, 24);
 
-      const vx = 15, vy = 38, vw = 330, vh = 172;
-      ctx.fillStyle = "#000000";
-      ctx.fillRect(vx, vy, vw, vh);
-
-      if (isBlackout) {
-        ctx.fillStyle = "#f87171";
-        ctx.font = "bold 12px sans-serif";
-        ctx.fillText("PANTALLA EN NEGRO (Pestaña oculta)", vx + 55, vy + 90);
-        return canvas.toDataURL("image/jpeg", 0.45);
-      }
-
-      const vid = document.querySelector("#video-container video");
-      let drewFrame = false;
-
-      if (vid && vid.readyState >= 2) {
-        try {
-          ctx.drawImage(vid, vx, vy, vw, vh);
-          drewFrame = true;
-        } catch (e) {
-          drewFrame = false;
-        }
-      }
-
-      if (!drewFrame) {
-        ctx.fillStyle = "#1f2937";
+        const vx = 15, vy = 38, vw = 330, vh = 172;
+        ctx.fillStyle = "#000000";
         ctx.fillRect(vx, vy, vw, vh);
-        ctx.fillStyle = "#9ca3af";
-        ctx.font = "11px sans-serif";
-        ctx.fillText(vid ? "Reproduciendo vídeo (sin CORS)" : "Reproductor externo (Iframe)", vx + 75, vy + 85);
+
+        if (isBlackout) {
+          ctx.fillStyle = "#f87171";
+          ctx.font = "bold 12px sans-serif";
+          ctx.fillText("PANTALLA EN NEGRO (Pestaña oculta)", vx + 55, vy + 90);
+          return canvas.toDataURL("image/jpeg", 0.45);
+        }
+
+        const vid = document.querySelector("#video-container video");
+        let drewFrame = false;
+
+        if (vid && vid.readyState >= 2) {
+          try {
+            ctx.drawImage(vid, vx, vy, vw, vh);
+            drewFrame = true;
+          } catch (e) {
+            drewFrame = false;
+          }
+        }
+
+        if (!drewFrame) {
+          ctx.fillStyle = "#1f2937";
+          ctx.fillRect(vx, vy, vw, vh);
+          ctx.fillStyle = "#9ca3af";
+          ctx.font = "11px sans-serif";
+          ctx.fillText(vid ? "Reproduciendo vídeo (sin CORS)" : "Reproductor externo (Iframe)", vx + 75, vy + 85);
+        }
+
+        ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
+        ctx.font = "bold 10px sans-serif";
+        const posX = vx + (vw * (wmLeft / 100));
+        const posY = vy + (vh * (wmTop / 100));
+        ctx.fillText(`Usuario: ${currentUser}`, posX, posY);
+
+        return canvas.toDataURL("image/jpeg", 0.45);
+      } catch (e) {
+        return null;
       }
-
-      ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
-      ctx.font = "bold 10px sans-serif";
-      const posX = vx + (vw * (wmLeft / 100));
-      const posY = vy + (vh * (wmTop / 100));
-      ctx.fillText(`Usuario: ${currentUser}`, posX, posY);
-
-      return canvas.toDataURL("image/jpeg", 0.45);
     }
 
     function getScreenStatus() {
@@ -387,6 +389,7 @@
     }
 
     async function sendHeartbeat() {
+      if (!currentUser || !currentToken) return;
       try {
         const res = await fetch("/.netlify/functions/api", {
           method: "POST",
@@ -399,14 +402,22 @@
           })
         });
         const data = await res.json();
+
         if (!res.ok || !data.valid) {
-          kickUser(data.reason || "Sesión cerrada.");
+          failedChecks++;
+          // Solo expulsa si se confirma 2 veces seguidas (evita falsos positivos por latencia de Netlify Blobs)
+          if (failedChecks >= 2 || res.status === 403) {
+            kickUser(data.reason || "Sesión cerrada.");
+          }
+        } else {
+          failedChecks = 0;
         }
       } catch (e) {}
     }
 
     function startChecks() {
-      setTimeout(sendHeartbeat, 2500);
+      // Esperar 10 segundos antes del primer heartbeat para que Netlify Blobs haya guardado el token
+      firstPingTimeout = setTimeout(sendHeartbeat, 10000);
 
       timerInterval = setInterval(() => {
         const left = expiresAt - Date.now();
@@ -423,9 +434,12 @@
     }
 
     function kickUser(reason) {
+      clearTimeout(firstPingTimeout);
       clearInterval(timerInterval);
       clearInterval(pingInterval);
       clearInterval(wmInterval);
+      currentUser = "";
+      currentToken = "";
       document.getElementById("video-container").innerHTML = "";
       alert(reason);
       location.reload();
