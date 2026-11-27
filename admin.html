@@ -3,176 +3,243 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Panel Admin</title>
+  <title>Panel de Administración</title>
   <style>
-    body { font-family: system-ui, sans-serif; background: #0d0d0d; color: #fff; margin: 0; padding: 20px; display: flex; justify-content: center; }
-    .container { width: 100%; max-width: 750px; }
-    .card { background: #1a1a1a; padding: 1.5rem; border-radius: 12px; margin-bottom: 20px; box-shadow: 0 4px 16px rgba(0,0,0,0.6); }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0d0d0d;
+      color: #fff;
+      display: flex;
+      justify-content: center;
+      padding: 30px 15px;
+    }
+    .container { width: 100%; max-width: 760px; }
+    .card {
+      background: #18181b;
+      padding: 1.5rem;
+      border-radius: 12px;
+      margin-bottom: 20px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    }
     h2, h3 { margin-top: 0; }
-    input, button { width: 100%; padding: 10px; margin: 6px 0; border-radius: 6px; border: 1px solid #333; box-sizing: border-box; font-size: 15px; }
-    input { background: #262626; color: #fff; }
-    button { background: #0070f3; color: #fff; font-weight: bold; border: none; cursor: pointer; }
-    button:hover { background: #005bb5; }
-    .btn-del { background: #d32f2f; width: auto; padding: 6px 12px; font-size: 13px; margin: 0; }
-    .btn-del:hover { background: #b71c1c; }
-    .btn-refresh { background: #333; width: auto; padding: 6px 12px; font-size: 13px; margin: 0; }
-    .msg { font-size: 14px; margin-top: 8px; }
-    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
-    th, td { text-align: left; padding: 10px; border-bottom: 1px solid #333; }
-    .online { color: #00e676; font-weight: bold; }
-    .expired { color: #ff4d4d; }
-    .offline { color: #888; }
+    input {
+      width: 100%;
+      padding: 11px;
+      margin: 6px 0 12px 0;
+      border-radius: 8px;
+      border: 1px solid #333;
+      background: #27272a;
+      color: #fff;
+      font-size: 14px;
+    }
+    .row { display: flex; gap: 10px; }
+    .row input { flex: 1; }
+    button {
+      padding: 11px 18px;
+      border: none;
+      border-radius: 8px;
+      background: #0284c7;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #0369a1; }
+    .btn-danger { background: #dc2626; padding: 6px 12px; font-size: 13px; }
+    .btn-danger:hover { background: #b91c1c; }
+    .btn-secondary { background: #3f3f46; font-size: 13px; padding: 8px 14px; }
+    .error { color: #f87171; font-size: 14px; margin-top: 8px; }
+    .ok { color: #4ade80; font-size: 14px; margin-top: 8px; }
+    .user-item {
+      background: #27272a;
+      padding: 14px;
+      border-radius: 8px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-right: 6px;
+    }
+    .badge-online { background: #166534; color: #bbf7d0; }
+    .badge-blackout { background: #92400e; color: #fde68a; }
+    .badge-offline { background: #3f3f46; color: #d4d4d8; }
+    .screen-box {
+      margin-top: 8px;
+      padding: 8px 10px;
+      background: #18181b;
+      border-radius: 6px;
+      font-size: 13px;
+      color: #a1a1aa;
+      border-left: 3px solid #0284c7;
+    }
   </style>
 </head>
 <body>
-
   <div class="container">
-    <div class="card" id="login-admin">
+    <!-- LOGIN ADMIN -->
+    <div class="card" id="admin-login">
       <h2>Panel de Administración</h2>
-      <input type="password" id="admin-pass" placeholder="Clave de administrador (por defecto: admin1234)">
-      <button onclick="entrarAdmin()">Entrar</button>
-      <div class="msg" id="admin-error" style="color:#ff4d4d;"></div>
+      <input type="password" id="admin-pass" placeholder="Contraseña de administrador">
+      <button style="width:100%;" onclick="adminLogin()">Entrar</button>
+      <div class="error" id="login-err"></div>
     </div>
 
-    <div id="dashboard" style="display: none;">
+    <!-- PANEL PRINCIPAL -->
+    <div id="admin-panel" style="display:none;">
       <div class="card">
         <h3>1. Configurar Enlace del Vídeo</h3>
-        <input type="text" id="video-url" placeholder="Enlace directo (.mp4), YouTube o Google Drive">
-        <button onclick="guardarVideo()">Guardar Vídeo</button>
-        <div class="msg" id="video-msg"></div>
+        <input type="text" id="video-url" placeholder="Pega el enlace del vídeo (YouTube, Drive, MP4...)">
+        <button onclick="saveVideo()">Guardar Vídeo</button>
+        <div id="video-msg"></div>
       </div>
 
       <div class="card">
-        <h3>2. Crear Credenciales Temporales</h3>
-        <input type="text" id="new-user" placeholder="Usuario (ej. cliente1)">
-        <input type="text" id="new-pass" placeholder="Contraseña">
-        <input type="number" id="minutes" placeholder="Minutos de duración (ej. 30)">
-        <button onclick="crearUsuario()">Crear Acceso</button>
-        <div class="msg" id="user-msg"></div>
-      </div>
-
-      <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <h3>3. Usuarios Activos</h3>
-          <button class="btn-refresh" onclick="cargarDatos()">Actualizar</button>
+        <h3>2. Crear Usuario Temporal</h3>
+        <div class="row">
+          <input type="text" id="new-user" placeholder="Usuario">
+          <input type="text" id="new-pass" placeholder="Contraseña">
+          <input type="number" id="new-mins" placeholder="Minutos (ej. 60)" value="60">
         </div>
-        <table>
-          <thead>
-            <tr>
-              <th>Usuario</th>
-              <th>Clave</th>
-              <th>Restante</th>
-              <th>Estado</th>
-              <th>Acción</th>
-            </tr>
-          </thead>
-          <tbody id="users-list">
-            <tr><td colspan="5">Cargando...</td></tr>
-          </tbody>
-        </table>
+        <button onclick="createUser()">Crear Acceso</button>
+        <div id="user-msg"></div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h3 style="margin:0;">3. Monitor de Usuarios y Pantallas en Vivo</h3>
+          <button class="btn-secondary" onclick="loadData()">Actualizar ahora</button>
+        </div>
+        <div id="users-list">Cargando...</div>
       </div>
     </div>
   </div>
 
   <script>
-    let masterPass = '';
+    let savedPass = "";
 
-    async function callApi(action, payload = {}) {
-      const res = await fetch('/.netlify/functions/api', {
-        method: 'POST',
-        body: JSON.stringify({ adminPass: masterPass, action, ...payload })
+    async function api(payload) {
+      const res = await fetch("/.netlify/functions/api", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payload, adminPass: savedPass })
       });
-      return { ok: res.ok, data: await res.json() };
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Error");
+      return data;
     }
 
-    async function entrarAdmin() {
-      masterPass = document.getElementById('admin-pass').value;
-      const res = await callApi('admin_get');
-      if (!res.ok) {
-        document.getElementById('admin-error').textContent = res.data.error;
-        return;
+    async function adminLogin() {
+      savedPass = document.getElementById("admin-pass").value.trim();
+      const err = document.getElementById("login-err");
+      err.textContent = "";
+      try {
+        await loadData();
+        document.getElementById("admin-login").style.display = "none";
+        document.getElementById("admin-panel").style.display = "block";
+        // Refresca el monitor automáticamente cada 15 segundos mientras tengas el panel abierto
+        setInterval(loadData, 15000);
+      } catch (e) {
+        err.textContent = e.message;
       }
-      document.getElementById('login-admin').style.display = 'none';
-      document.getElementById('dashboard').style.display = 'block';
-      renderizar(res.data);
     }
 
-    async function cargarDatos() {
-      const res = await callApi('admin_get');
-      if (res.ok) renderizar(res.data);
-    }
-
-    function renderizar(data) {
-      document.getElementById('video-url').value = data.videoUrl || '';
-      const tbody = document.getElementById('users-list');
-      tbody.innerHTML = '';
-
-      if (!data.users || data.users.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5">No hay usuarios creados.</td></tr>';
-        return;
+    async function loadData() {
+      const data = await api({ action: "admin_get" });
+      if (document.activeElement.id !== "video-url") {
+        document.getElementById("video-url").value = data.videoUrl || "";
       }
 
-      data.users.forEach(u => {
-        const now = Date.now();
-        const minsLeft = Math.ceil((u.expiresAt - now) / 60000);
-        let estado = '<span class="offline">Sin conectar</span>';
-        let tiempo = `${minsLeft} min`;
+      const list = document.getElementById("users-list");
+      if (!data.users.length) {
+        list.innerHTML = "<p style='color:#aaa;'>No hay usuarios creados.</p>";
+        return;
+      }
 
-        if (minsLeft <= 0) {
-          estado = '<span class="expired">Caducado</span>';
-          tiempo = '0 min';
-        } else if (u.activeToken && (now - u.lastPing < 15000)) {
-          estado = '<span class="online">Viendo ahora</span>';
+      const now = Date.now();
+      list.innerHTML = data.users.map(u => {
+        const minsLeft = Math.max(0, Math.round((u.expiresAt - now) / 60000));
+        const isOnline = u.activeToken && (now - u.lastPing < 45000);
+        const info = u.screenInfo || {};
+        const isBlack = info.state && info.state.includes("negro");
+
+        let badge = `<span class="badge badge-offline">Desconectado</span>`;
+        if (isOnline) {
+          badge = isBlack
+            ? `<span class="badge badge-blackout">Pantalla en negro</span>`
+            : `<span class="badge badge-online">Conectado en directo</span>`;
         }
 
-        tbody.innerHTML += `
-          <tr>
-            <td><strong>${u.username}</strong></td>
-            <td>${u.password}</td>
-            <td>${tiempo}</td>
-            <td>${estado}</td>
-            <td><button class="btn-del" onclick="borrarUsuario('${u.username}')">Revocar</button></td>
-          </tr>
+        const screenHtml = isOnline ? `
+          <div class="screen-box">
+            <strong>Pantalla:</strong> ${info.state || "Activa"}  | 
+            <strong>Vídeo:</strong> ${info.videoPos || "-"}  | 
+            <strong>Equipo:</strong> ${info.device || "-"}
+          </div>
+        ` : "";
+
+        return `
+          <div class="user-item">
+            <div style="flex:1;">
+              <div>
+                ${badge}
+                <strong>${u.username}</strong> <span style="color:#aaa;">(clave: ${u.password})</span>
+              </div>
+              <div style="font-size:13px; color:#a1a1aa; margin-top:4px;">
+                Tiempo restante: ${minsLeft} min
+              </div>
+              ${screenHtml}
+            </div>
+            <button class="btn-danger" onclick="deleteUser('${u.username}')">Expulsar / Borrar</button>
+          </div>
         `;
-      });
+      }).join("");
     }
 
-    async function guardarVideo() {
-      const videoUrl = document.getElementById('video-url').value.trim();
-      const msg = document.getElementById('video-msg');
-      const res = await callApi('admin_set_video', { videoUrl });
-      msg.textContent = res.ok ? 'Vídeo actualizado correctamente.' : res.data.error;
-      msg.style.color = res.ok ? '#00e676' : '#ff4d4d';
-    }
-
-    async function crearUsuario() {
-      const username = document.getElementById('new-user').value.trim();
-      const password = document.getElementById('new-pass').value.trim();
-      const minutes = parseInt(document.getElementById('minutes').value);
-      const msg = document.getElementById('user-msg');
-
-      if (!username || !password || !minutes || minutes <= 0) {
-        msg.textContent = 'Rellena todos los campos correctamente.';
-        msg.style.color = '#ff4d4d';
-        return;
-      }
-
-      const res = await callApi('admin_create_user', { username, password, minutes });
-      msg.textContent = res.ok ? `Usuario "${username}" creado por ${minutes} min.` : res.data.error;
-      msg.style.color = res.ok ? '#00e676' : '#ff4d4d';
-
-      if (res.ok) {
-        document.getElementById('new-user').value = '';
-        document.getElementById('new-pass').value = '';
-        document.getElementById('minutes').value = '';
-        cargarDatos();
+    async function saveVideo() {
+      const videoUrl = document.getElementById("video-url").value.trim();
+      const msg = document.getElementById("video-msg");
+      try {
+        await api({ action: "admin_set_video", videoUrl });
+        msg.className = "ok";
+        msg.textContent = "Enlace guardado correctamente.";
+      } catch (e) {
+        msg.className = "error";
+        msg.textContent = e.message;
       }
     }
 
-    async function borrarUsuario(username) {
-      if (!confirm(`¿Eliminar el acceso de ${username}?`)) return;
-      await callApi('admin_delete_user', { username });
-      cargarDatos();
+    async function createUser() {
+      const username = document.getElementById("new-user").value.trim();
+      const password = document.getElementById("new-pass").value.trim();
+      const minutes = parseInt(document.getElementById("new-mins").value, 10) || 60;
+      const msg = document.getElementById("user-msg");
+      if (!username || !password) return;
+
+      try {
+        await api({ action: "admin_create_user", username, password, minutes });
+        document.getElementById("new-user").value = "";
+        document.getElementById("new-pass").value = "";
+        msg.className = "ok";
+        msg.textContent = "Usuario creado.";
+        loadData();
+      } catch (e) {
+        msg.className = "error";
+        msg.textContent = e.message;
+      }
+    }
+
+    async function deleteUser(username) {
+      await api({ action: "admin_delete_user", username });
+      loadData();
     }
   </script>
 </body>
