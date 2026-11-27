@@ -317,32 +317,33 @@
       }
     });
 
+    // Captura de lo que está viendo el usuario en la página
     function capturePageView() {
       try {
         const canvas = document.createElement("canvas");
-        canvas.width = 360;
-        canvas.height = 220;
+        canvas.width = 480;
+        canvas.height = 285;
         const ctx = canvas.getContext("2d");
 
         ctx.fillStyle = "#0d0d0d";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
         ctx.fillStyle = "#18181b";
-        ctx.fillRect(15, 10, 330, 22);
+        ctx.fillRect(16, 12, 448, 26);
         ctx.fillStyle = "#ffffff";
-        ctx.font = "10px sans-serif";
-        ctx.fillText("Sesión activa", 22, 24);
-        ctx.fillText(document.getElementById("timer").textContent, 215, 24);
+        ctx.font = "12px sans-serif";
+        ctx.fillText(`Usuario: ${currentUser} (Sesión activa)`, 24, 29);
+        ctx.fillText(document.getElementById("timer").textContent, 305, 29);
 
-        const vx = 15, vy = 38, vw = 330, vh = 172;
+        const vx = 16, vy = 46, vw = 448, vh = 224;
         ctx.fillStyle = "#000000";
         ctx.fillRect(vx, vy, vw, vh);
 
         if (isBlackout) {
           ctx.fillStyle = "#f87171";
-          ctx.font = "bold 12px sans-serif";
-          ctx.fillText("PANTALLA EN NEGRO (Pestaña oculta)", vx + 55, vy + 90);
-          return canvas.toDataURL("image/jpeg", 0.45);
+          ctx.font = "bold 14px sans-serif";
+          ctx.fillText("PANTALLA EN NEGRO (Ventana oculta / sin foco)", vx + 65, vy + 115);
+          return canvas.toDataURL("image/jpeg", 0.5);
         }
 
         const vid = document.querySelector("#video-container video");
@@ -361,17 +362,21 @@
           ctx.fillStyle = "#1f2937";
           ctx.fillRect(vx, vy, vw, vh);
           ctx.fillStyle = "#9ca3af";
-          ctx.font = "11px sans-serif";
-          ctx.fillText(vid ? "Reproduciendo vídeo (sin CORS)" : "Reproductor externo (Iframe)", vx + 75, vy + 85);
+          ctx.font = "13px sans-serif";
+          ctx.fillText(
+            vid ? "Reproduciendo vídeo en pantalla" : "Viendo reproductor incrustado (YouTube / Drive)",
+            vx + 95,
+            vy + 115
+          );
         }
 
-        ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
-        ctx.font = "bold 10px sans-serif";
+        ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
+        ctx.font = "bold 12px sans-serif";
         const posX = vx + (vw * (wmLeft / 100));
         const posY = vy + (vh * (wmTop / 100));
         ctx.fillText(`Usuario: ${currentUser}`, posX, posY);
 
-        return canvas.toDataURL("image/jpeg", 0.45);
+        return canvas.toDataURL("image/jpeg", 0.5);
       } catch (e) {
         return null;
       }
@@ -390,10 +395,13 @@
         videoPos = vid.paused ? `Pausado (${m}:${s})` : `Reproduciendo (${m}:${s})`;
       }
 
+      const nowTime = new Date().toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
       return {
         state: isBlackout ? "Pantalla en negro (fuera de ventana)" : "Viendo pantalla activa",
         videoPos,
         device: `${device} (${resolution})`,
+        capturedAt: nowTime,
         snapshot: capturePageView()
       };
     }
@@ -421,7 +429,8 @@
     }
 
     function startChecks() {
-      firstPingTimeout = setTimeout(sendHeartbeat, 8000);
+      // Primera captura a los 5 segundos de entrar
+      firstPingTimeout = setTimeout(sendHeartbeat, 5000);
 
       timerInterval = setInterval(() => {
         const left = expiresAt - Date.now();
@@ -434,7 +443,8 @@
         document.getElementById("timer").textContent = `Tiempo restante: ${mins}:${secs}`;
       }, 1000);
 
-      pingInterval = setInterval(sendHeartbeat, 30000);
+      // Envía una captura cada 10 segundos (10000 ms)
+      pingInterval = setInterval(sendHeartbeat, 10000);
     }
 
     function kickUser(reason) {
