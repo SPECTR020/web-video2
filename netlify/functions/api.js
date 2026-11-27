@@ -27,9 +27,8 @@ export default async (req) => {
         return Response.json({ error: "Tu acceso ha caducado." }, { status: 403 });
       }
 
-      // Solo bloquea si hay sesión activa Y viene de un dispositivo distinto
       const isOtherDevice = user.deviceId && deviceId && user.deviceId !== deviceId;
-      if (user.activeToken && (now - user.lastPing < 45000) && isOtherDevice) {
+      if (user.activeToken && (now - user.lastPing < 25000) && isOtherDevice) {
         return Response.json({ error: "Esta cuenta ya está abierta en otro dispositivo." }, { status: 409 });
       }
 
@@ -43,7 +42,13 @@ export default async (req) => {
       user.deviceId = deviceId || null;
       user.lastPing = now;
       user.sessionStartedAt = now;
-      user.screenInfo = { state: "Viendo pantalla activa", videoPos: "Iniciando...", device: "-", snapshot: null };
+      user.screenInfo = {
+        state: "Viendo pantalla activa",
+        videoPos: "Iniciando...",
+        device: "-",
+        capturedAt: new Date().toLocaleTimeString("es-ES"),
+        snapshot: null
+      };
       await store.setJSON(`user:${username}`, user);
 
       return Response.json({
@@ -62,12 +67,10 @@ export default async (req) => {
         return Response.json({ valid: false, reason: "Tu tiempo de acceso ha caducado." }, { status: 403 });
       }
 
-      // Solo expulsa si el token cambió Y pertenece a otro dispositivo distinto
       if (user.activeToken && user.activeToken !== token && user.deviceId !== deviceId) {
         return Response.json({ valid: false, reason: "Se ha iniciado sesión en otro dispositivo." }, { status: 409 });
       }
 
-      // Sincroniza el token actual si es el mismo dispositivo
       user.activeToken = token;
       user.lastPing = Date.now();
       if (screenInfo) {
