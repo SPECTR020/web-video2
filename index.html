@@ -50,6 +50,7 @@
       cursor: pointer;
     }
     button:hover { background: #0369a1; }
+    button:disabled { background: #475569; cursor: not-allowed; }
     .error { color: #f87171; font-size: 14px; margin-top: 10px; }
     #player-box {
       display: none;
@@ -115,7 +116,7 @@
     <h2>Acceso al Vídeo</h2>
     <input type="text" id="username" placeholder="Usuario" autocomplete="off">
     <input type="password" id="password" placeholder="Contraseña">
-    <button onclick="login()">Entrar</button>
+    <button id="btn-login" onclick="login()">Entrar</button>
     <div class="error" id="error-msg"></div>
   </div>
 
@@ -129,14 +130,12 @@
   </div>
 
   <script>
-    // Identificador único de este navegador para permitir recargar sin autobloquearse
     let deviceId = localStorage.getItem("vid_device_id");
     if (!deviceId) {
       deviceId = "dev_" + Math.random().toString(36).substring(2) + Date.now();
       localStorage.setItem("vid_device_id", deviceId);
     }
 
-    // Bloquear atajos de teclado de inspección, guardado y captura
     document.addEventListener("keydown", function(e) {
       if (
         e.key === "F12" ||
@@ -159,18 +158,24 @@
     let isBlackout = false;
     let wmTop = 20;
     let wmLeft = 20;
-    let failedChecks = 0;
+    let isLoggingIn = false;
 
     async function login() {
+      if (isLoggingIn) return;
       const username = document.getElementById("username").value.trim();
       const password = document.getElementById("password").value.trim();
       const err = document.getElementById("error-msg");
+      const btn = document.getElementById("btn-login");
       err.textContent = "";
 
       if (!username || !password) {
         err.textContent = "Rellena usuario y contraseña.";
         return;
       }
+
+      isLoggingIn = true;
+      btn.disabled = true;
+      btn.textContent = "Entrando...";
 
       try {
         const res = await fetch("/.netlify/functions/api", {
@@ -182,13 +187,15 @@
 
         if (!res.ok) {
           err.textContent = data.error || "Error al iniciar sesión.";
+          isLoggingIn = false;
+          btn.disabled = false;
+          btn.textContent = "Entrar";
           return;
         }
 
         currentUser = username;
         currentToken = data.token;
         expiresAt = data.expiresAt;
-        failedChecks = 0;
 
         document.getElementById("login-box").style.display = "none";
         document.getElementById("player-box").style.display = "block";
@@ -198,6 +205,9 @@
         startChecks();
       } catch (e) {
         err.textContent = "Error de conexión con el servidor.";
+        isLoggingIn = false;
+        btn.disabled = false;
+        btn.textContent = "Entrar";
       }
     }
 
@@ -398,26 +408,20 @@
             action: "heartbeat",
             username: currentUser,
             token: currentToken,
+            deviceId: deviceId,
             screenInfo: getScreenStatus()
           })
         });
         const data = await res.json();
 
         if (!res.ok || !data.valid) {
-          failedChecks++;
-          // Solo expulsa si se confirma 2 veces seguidas (evita falsos positivos por latencia de Netlify Blobs)
-          if (failedChecks >= 2 || res.status === 403) {
-            kickUser(data.reason || "Sesión cerrada.");
-          }
-        } else {
-          failedChecks = 0;
+          kickUser(data.reason || "Sesión cerrada.");
         }
       } catch (e) {}
     }
 
     function startChecks() {
-      // Esperar 10 segundos antes del primer heartbeat para que Netlify Blobs haya guardado el token
-      firstPingTimeout = setTimeout(sendHeartbeat, 10000);
+      firstPingTimeout = setTimeout(sendHeartbeat, 8000);
 
       timerInterval = setInterval(() => {
         const left = expiresAt - Date.now();
