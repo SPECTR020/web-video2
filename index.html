@@ -74,6 +74,7 @@
       border-radius: 10px;
       overflow: hidden;
       box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+      transition: filter 0.15s ease;
     }
     video, iframe {
       width: 100%;
@@ -90,6 +91,23 @@
       height: 60px;
       z-index: 10;
       background: transparent;
+    }
+    /* Marca de agua flotante con el usuario */
+    #watermark {
+      position: absolute;
+      top: 20%;
+      left: 20%;
+      color: rgba(255, 255, 255, 0.35);
+      font-size: 15px;
+      font-weight: bold;
+      pointer-events: none;
+      z-index: 20;
+      text-shadow: 1px 1px 3px rgba(0,0,0,0.8);
+      transition: top 2s ease, left 2s ease;
+    }
+    /* Apagado en negro si pierde el foco o cambia de pestaña */
+    .blackout {
+      filter: brightness(0);
     }
   </style>
 </head>
@@ -118,8 +136,9 @@
     document.addEventListener("keydown", function(e) {
       if (
         e.key === "F12" ||
+        e.key === "PrintScreen" ||
         (e.ctrlKey && e.shiftKey && ["I", "J", "C"].includes(e.key.toUpperCase())) ||
-        (e.ctrlKey && ["U", "S"].includes(e.key.toUpperCase()))
+        (e.ctrlKey && ["U", "S", "P"].includes(e.key.toUpperCase()))
       ) {
         e.preventDefault();
         return false;
@@ -131,6 +150,7 @@
     let expiresAt = 0;
     let pingInterval = null;
     let timerInterval = null;
+    let wmInterval = null;
 
     async function login() {
       const username = document.getElementById("username").value.trim();
@@ -164,6 +184,7 @@
         document.getElementById("player-box").style.display = "block";
 
         await loadProtectedVideo(data.videoUrl);
+        startWatermark(username);
         startChecks();
       } catch (e) {
         err.textContent = "Error de conexión con el servidor.";
@@ -174,7 +195,6 @@
       const container = document.getElementById("video-container");
       container.innerHTML = "<p style='padding:40px;color:#aaa;'>Cargando vídeo protegido...</p>";
 
-      // Detectar si es YouTube, Drive o Vimeo (iframe)
       const isEmbed = url.includes("youtube.com") || url.includes("youtu.be") ||
                       url.includes("drive.google.com") || url.includes("vimeo.com");
 
@@ -198,7 +218,6 @@
         return;
       }
 
-      // Si es enlace directo (.mp4, .webm, etc.), enmascarar con Blob URL temporal
       try {
         const response = await fetch(url);
         const blob = await response.blob();
@@ -214,14 +233,12 @@
         video.setAttribute("disablePictureInPicture", "true");
         video.oncontextmenu = () => false;
 
-        // Liberar la URL temporal de memoria en cuanto empieza a cargar
         video.onloadeddata = () => {
           URL.revokeObjectURL(blobUrl);
         };
 
         container.appendChild(video);
       } catch (e) {
-        // Fallback si el servidor externo bloquea CORS
         container.innerHTML = `
           <video src="${url}" controls autoplay playsinline
                  controlsList="nodownload noplaybackrate"
@@ -230,6 +247,45 @@
         `;
       }
     }
+
+    // Marca de agua móvil con el nombre del usuario
+    function startWatermark(user) {
+      const wrapper = document.getElementById("video-container");
+      const wm = document.createElement("div");
+      wm.id = "watermark";
+      wm.textContent = `Usuario: ${user}`;
+      wrapper.appendChild(wm);
+
+      wmInterval = setInterval(() => {
+        const top = Math.floor(Math.random() * 75) + 10;
+        const left = Math.floor(Math.random() * 70) + 10;
+        wm.style.top = top + "%";
+        wm.style.left = left + "%";
+      }, 3500);
+    }
+
+    // Poner en negro y pausar si sale de la pestaña o pierde el foco de la ventana
+    document.addEventListener("visibilitychange", () => {
+      const wrapper = document.getElementById("video-container");
+      if (!wrapper) return;
+      const vid = wrapper.querySelector("video");
+      if (document.hidden) {
+        wrapper.classList.add("blackout");
+        if (vid) vid.pause();
+      } else {
+        wrapper.classList.remove("blackout");
+      }
+    });
+
+    window.addEventListener("blur", () => {
+      const wrapper = document.getElementById("video-container");
+      if (wrapper) wrapper.classList.add("blackout");
+    });
+
+    window.addEventListener("focus", () => {
+      const wrapper = document.getElementById("video-container");
+      if (wrapper) wrapper.classList.remove("blackout");
+    });
 
     function startChecks() {
       timerInterval = setInterval(() => {
@@ -265,6 +321,7 @@
     function kickUser(reason) {
       clearInterval(timerInterval);
       clearInterval(pingInterval);
+      clearInterval(wmInterval);
       document.getElementById("video-container").innerHTML = "";
       alert(reason);
       location.reload();
