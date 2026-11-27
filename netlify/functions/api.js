@@ -1,16 +1,16 @@
 import { getStore } from "@netlify/blobs";
 import crypto from "crypto";
 
-export const handler = async (event) => {
-  if (event.httpMethod !== "POST") {
-    return { statusCode: 405, body: JSON.stringify({ error: "Método no permitido" }) };
+export default async (req) => {
+  if (req.method !== "POST") {
+    return Response.json({ error: "Método no permitido" }, { status: 405 });
   }
 
   try {
     const store = getStore("video-store");
-    const body = JSON.parse(event.body || "{}");
+    const body = await req.json();
     const { action } = body;
-    const ADMIN_PASS = process.env.ADMIN_PASSWORD || "admin1234";
+    const ADMIN_PASS = Netlify.env.get("ADMIN_PASSWORD") || "admin1234";
 
     // --- 1. CLIENTES ---
     if (action === "login") {
@@ -18,22 +18,22 @@ export const handler = async (event) => {
       const user = await store.get(`user:${username}`, { type: "json" });
 
       if (!user || user.password !== password) {
-        return { statusCode: 401, body: JSON.stringify({ error: "Usuario o contraseña incorrectos." }) };
+        return Response.json({ error: "Usuario o contraseña incorrectos." }, { status: 401 });
       }
 
       const now = Date.now();
       if (now > user.expiresAt) {
         await store.delete(`user:${username}`);
-        return { statusCode: 403, body: JSON.stringify({ error: "Tu acceso ha caducado." }) };
+        return Response.json({ error: "Tu acceso ha caducado." }, { status: 403 });
       }
 
       if (user.activeToken && now - user.lastPing < 15000) {
-        return { statusCode: 409, body: JSON.stringify({ error: "Esta cuenta ya está abierta en otro dispositivo." }) };
+        return Response.json({ error: "Esta cuenta ya está abierta en otro dispositivo." }, { status: 409 });
       }
 
       const config = await store.get("config", { type: "json" });
       if (!config || !config.videoUrl) {
-        return { statusCode: 404, body: JSON.stringify({ error: "Aún no hay ningún vídeo configurado." }) };
+        return Response.json({ error: "Aún no hay ningún vídeo configurado." }, { status: 404 });
       }
 
       const token = crypto.randomUUID();
@@ -41,10 +41,11 @@ export const handler = async (event) => {
       user.lastPing = now;
       await store.setJSON(`user:${username}`, user);
 
-      return {
-        statusCode: 200,
-        body: JSON.stringify({ token, expiresAt: user.expiresAt, videoUrl: config.videoUrl })
-      };
+      return Response.json({
+        token,
+        expiresAt: user.expiresAt,
+        videoUrl: config.videoUrl
+      });
     }
 
     if (action === "heartbeat") {
@@ -53,21 +54,21 @@ export const handler = async (event) => {
 
       if (!user || Date.now() > user.expiresAt) {
         if (user) await store.delete(`user:${username}`);
-        return { statusCode: 403, body: JSON.stringify({ valid: false, reason: "Tu tiempo de acceso ha caducado." }) };
+        return Response.json({ valid: false, reason: "Tu tiempo de acceso ha caducado." }, { status: 403 });
       }
 
       if (user.activeToken !== token) {
-        return { statusCode: 409, body: JSON.stringify({ valid: false, reason: "Se ha iniciado sesión en otro dispositivo." }) };
+        return Response.json({ valid: false, reason: "Se ha iniciado sesión en otro dispositivo." }, { status: 409 });
       }
 
       user.lastPing = Date.now();
       await store.setJSON(`user:${username}`, user);
-      return { statusCode: 200, body: JSON.stringify({ valid: true }) };
+      return Response.json({ valid: true });
     }
 
     // --- 2. ADMINISTRADOR ---
     if (body.adminPass !== ADMIN_PASS) {
-      return { statusCode: 401, body: JSON.stringify({ error: "Contraseña de administrador incorrecta." }) };
+      return Response.json({ error: "Contraseña de administrador incorrecta." }, { status: 401 });
     }
 
     if (action === "admin_get") {
@@ -80,12 +81,12 @@ export const handler = async (event) => {
         if (u) users.push({ username: item.key.replace("user:", ""), ...u });
       }
 
-      return { statusCode: 200, body: JSON.stringify({ videoUrl: config.videoUrl, users }) };
+      return Response.json({ videoUrl: config.videoUrl, users });
     }
 
     if (action === "admin_set_video") {
       await store.setJSON("config", { videoUrl: body.videoUrl });
-      return { statusCode: 200, body: JSON.stringify({ ok: true }) };
+      return Response.json({ ok: true });
     }
 
     if (action === "admin_create_user") {
@@ -96,16 +97,16 @@ export const handler = async (event) => {
         activeToken: null,
         lastPing: 0
       });
-      return { statusCode: 200, body: JSON.stringify({ ok: true }) };
+      return Response.json({ ok: true });
     }
 
     if (action === "admin_delete_user") {
       await store.delete(`user:${body.username}`);
-      return { statusCode: 200, body: JSON.stringify({ ok: true }) };
+      return Response.json({ ok: true });
     }
 
-    return { statusCode: 400, body: JSON.stringify({ error: "Acción no válida" }) };
+    return Response.json({ error: "Acción no válida" }, { status: 400 });
   } catch (err) {
-    return { statusCode: 500, body: JSON.stringify({ error: "Error interno: " + err.message }) };
+    return Response.json({ error: "Error interno: " + err.message }, { status: 500 });
   }
 };
