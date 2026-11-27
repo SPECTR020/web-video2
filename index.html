@@ -82,7 +82,6 @@
       display: block;
       border: none;
     }
-    /* Bloquea la barra superior de enlaces en iframes (YouTube/Drive/Vimeo) */
     .iframe-shield-top {
       position: absolute;
       top: 0;
@@ -92,7 +91,6 @@
       z-index: 10;
       background: transparent;
     }
-    /* Marca de agua flotante con el usuario */
     #watermark {
       position: absolute;
       top: 20%;
@@ -105,7 +103,6 @@
       text-shadow: 1px 1px 3px rgba(0,0,0,0.8);
       transition: top 2s ease, left 2s ease;
     }
-    /* Apagado en negro si pierde el foco o cambia de pestaña */
     .blackout {
       filter: brightness(0);
     }
@@ -132,7 +129,7 @@
   </div>
 
   <script>
-    // Bloquear atajos de teclado de inspección y guardado
+    // Bloquear atajos de teclado de inspección, guardado y captura
     document.addEventListener("keydown", function(e) {
       if (
         e.key === "F12" ||
@@ -151,6 +148,7 @@
     let pingInterval = null;
     let timerInterval = null;
     let wmInterval = null;
+    let isBlackout = false;
 
     async function login() {
       const username = document.getElementById("username").value.trim();
@@ -248,7 +246,6 @@
       }
     }
 
-    // Marca de agua móvil con el nombre del usuario
     function startWatermark(user) {
       const wrapper = document.getElementById("video-container");
       const wm = document.createElement("div");
@@ -264,30 +261,80 @@
       }, 3500);
     }
 
-    // Poner en negro y pausar si sale de la pestaña o pierde el foco de la ventana
+    // Bloqueo en negro si sale de la pestaña o pierde el foco
     document.addEventListener("visibilitychange", () => {
       const wrapper = document.getElementById("video-container");
       if (!wrapper) return;
       const vid = wrapper.querySelector("video");
       if (document.hidden) {
         wrapper.classList.add("blackout");
+        isBlackout = true;
         if (vid) vid.pause();
       } else {
         wrapper.classList.remove("blackout");
+        isBlackout = false;
       }
     });
 
     window.addEventListener("blur", () => {
       const wrapper = document.getElementById("video-container");
-      if (wrapper) wrapper.classList.add("blackout");
+      if (wrapper) {
+        wrapper.classList.add("blackout");
+        isBlackout = true;
+      }
     });
 
     window.addEventListener("focus", () => {
       const wrapper = document.getElementById("video-container");
-      if (wrapper) wrapper.classList.remove("blackout");
+      if (wrapper) {
+        wrapper.classList.remove("blackout");
+        isBlackout = false;
+      }
     });
 
+    function getScreenStatus() {
+      const vid = document.querySelector("#video-container video");
+      const isMobile = /Mobi|Android|iPhone/i.test(navigator.userAgent);
+      const device = isMobile ? "Móvil" : "PC";
+      const resolution = `${window.innerWidth}x${window.innerHeight}`;
+
+      let videoPos = "Reproductor externo";
+      if (vid) {
+        const m = Math.floor(vid.currentTime / 60).toString().padStart(2, "0");
+        const s = Math.floor(vid.currentTime % 60).toString().padStart(2, "0");
+        videoPos = vid.paused ? `Pausado (${m}:${s})` : `Reproduciendo (${m}:${s})`;
+      }
+
+      return {
+        state: isBlackout ? "Pantalla en negro (fuera de ventana)" : "Viendo pantalla activa",
+        videoPos,
+        device: `${device} (${resolution})`
+      };
+    }
+
+    async function sendHeartbeat() {
+      try {
+        const res = await fetch("/.netlify/functions/api", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "heartbeat",
+            username: currentUser,
+            token: currentToken,
+            screenInfo: getScreenStatus()
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.valid) {
+          kickUser(data.reason || "Sesión cerrada.");
+        }
+      } catch (e) {}
+    }
+
     function startChecks() {
+      // Primer envío inmediato al entrar para que el admin lo vea al segundo
+      setTimeout(sendHeartbeat, 2000);
+
       timerInterval = setInterval(() => {
         const left = expiresAt - Date.now();
         if (left <= 0) {
@@ -299,23 +346,8 @@
         document.getElementById("timer").textContent = `Tiempo restante: ${mins}:${secs}`;
       }, 1000);
 
-      pingInterval = setInterval(async () => {
-        try {
-          const res = await fetch("/.netlify/functions/api", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              action: "heartbeat",
-              username: currentUser,
-              token: currentToken
-            })
-          });
-          const data = await res.json();
-          if (!res.ok || !data.valid) {
-            kickUser(data.reason || "Sesión cerrada.");
-          }
-        } catch (e) {}
-      }, 8000);
+      // Heartbeat cada 30 segundos (30000 ms) para ahorrar créditos en Netlify
+      pingInterval = setInterval(sendHeartbeat, 30000);
     }
 
     function kickUser(reason) {
