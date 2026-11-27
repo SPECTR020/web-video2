@@ -10,7 +10,7 @@ export default async (req) => {
     const store = getStore("video-store");
     const body = await req.json();
     const { action } = body;
-    const ADMIN_PASS = Netlify.env.get("ADMIN_PASSWORD") || "admin1234";
+    const ADMIN_PASS = Netlify.env.get("ADMIN_PASSWORD") || "Ldtyc4709.,";
 
     // --- 1. CLIENTES ---
     if (action === "login") {
