@@ -5,121 +5,268 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Acceso Privado</title>
   <style>
-    body { font-family: system-ui, sans-serif; background: #0d0d0d; color: #fff; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
-    .card { background: #1a1a1a; padding: 2rem; border-radius: 12px; width: 90%; max-width: 400px; box-shadow: 0 8px 25px rgba(0,0,0,0.7); }
-    .video-card { max-width: 900px; display: none; }
-    h2 { margin-top: 0; text-align: center; }
-    input, button { width: 100%; padding: 12px; margin: 8px 0; border-radius: 6px; border: 1px solid #333; box-sizing: border-box; font-size: 16px; }
-    input { background: #262626; color: #fff; }
-    input:focus { outline: none; border-color: #0070f3; }
-    button { background: #0070f3; color: #fff; font-weight: bold; border: none; cursor: pointer; margin-top: 12px; }
-    button:hover { background: #005bb5; }
-    .error { color: #ff4d4d; font-size: 14px; margin-top: 10px; text-align: center; }
-    .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 14px; }
-    .timer { color: #00e676; font-weight: bold; font-size: 16px; }
-    .player-wrapper { position: relative; width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 8px; overflow: hidden; }
-    video, iframe { width: 100%; height: 100%; border: none; }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0d0d0d;
+      color: #fff;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+    }
+    .card {
+      background: #18181b;
+      padding: 2rem;
+      border-radius: 12px;
+      width: 100%;
+      max-width: 380px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+      text-align: center;
+    }
+    input {
+      width: 100%;
+      padding: 12px;
+      margin: 8px 0;
+      border-radius: 8px;
+      border: 1px solid #333;
+      background: #27272a;
+      color: #fff;
+      font-size: 15px;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    button {
+      width: 100%;
+      padding: 12px;
+      margin-top: 10px;
+      border: none;
+      border-radius: 8px;
+      background: #0284c7;
+      color: #fff;
+      font-weight: 600;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    button:hover { background: #0369a1; }
+    .error { color: #f87171; font-size: 14px; margin-top: 10px; }
+    #player-box {
+      display: none;
+      width: 95%;
+      max-width: 960px;
+      text-align: center;
+    }
+    .header-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      background: #18181b;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    .video-wrapper {
+      position: relative;
+      width: 100%;
+      background: #000;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+    }
+    video, iframe {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      display: block;
+      border: none;
+    }
+    /* Bloquea la barra superior de enlaces en iframes (YouTube/Drive/Vimeo) */
+    .iframe-shield-top {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 60px;
+      z-index: 10;
+      background: transparent;
+    }
   </style>
 </head>
-<body>
+<body oncontextmenu="return false;" ondragstart="return false;">
 
+  <!-- CAJA DE LOGIN -->
   <div class="card" id="login-box">
     <h2>Acceso al Vídeo</h2>
-    <input type="text" id="user" placeholder="Usuario" autocomplete="off">
-    <input type="password" id="pass" placeholder="Contraseña">
-    <button onclick="iniciarSesion()">Entrar</button>
-    <div class="error" id="login-error"></div>
+    <input type="text" id="username" placeholder="Usuario" autocomplete="off">
+    <input type="password" id="password" placeholder="Contraseña">
+    <button onclick="login()">Entrar</button>
+    <div class="error" id="error-msg"></div>
   </div>
 
-  <div class="card video-card" id="video-box">
-    <div class="top-bar">
-      <span>Sesión activa (1 dispositivo)</span>
-      <span class="timer" id="countdown">--:--</span>
+  <!-- CAJA DEL REPRODUCTOR PROTEGIDO -->
+  <div id="player-box">
+    <div class="header-bar">
+      <span>Sesión activa</span>
+      <span id="timer">Tiempo restante: --:--</span>
     </div>
-    <div class="player-wrapper" id="player-container"></div>
+    <div class="video-wrapper" id="video-container"></div>
   </div>
 
   <script>
-    let timerInterval = null;
-    let pingInterval = null;
+    // Bloquear atajos de teclado de inspección y guardado
+    document.addEventListener("keydown", function(e) {
+      if (
+        e.key === "F12" ||
+        (e.ctrlKey && e.shiftKey && ["I", "J", "C"].includes(e.key.toUpperCase())) ||
+        (e.ctrlKey && ["U", "S"].includes(e.key.toUpperCase()))
+      ) {
+        e.preventDefault();
+        return false;
+      }
+    });
 
-    async function iniciarSesion() {
-      const username = document.getElementById('user').value.trim();
-      const password = document.getElementById('pass').value.trim();
-      const errorDiv = document.getElementById('login-error');
+    let currentUser = "";
+    let currentToken = "";
+    let expiresAt = 0;
+    let pingInterval = null;
+    let timerInterval = null;
+
+    async function login() {
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value.trim();
+      const err = document.getElementById("error-msg");
+      err.textContent = "";
 
       if (!username || !password) {
-        errorDiv.textContent = 'Introduce usuario y contraseña.';
+        err.textContent = "Rellena usuario y contraseña.";
         return;
       }
 
-      errorDiv.textContent = 'Verificando...';
-
       try {
-        const res = await fetch('/.netlify/functions/api', {
-          method: 'POST',
-          body: JSON.stringify({ action: 'login', username, password })
+        const res = await fetch("/.netlify/functions/api", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "login", username, password })
         });
         const data = await res.json();
 
         if (!res.ok) {
-          errorDiv.textContent = data.error || 'Error de acceso.';
+          err.textContent = data.error || "Error al iniciar sesión.";
           return;
         }
 
-        document.getElementById('login-box').style.display = 'none';
-        document.getElementById('video-box').style.display = 'block';
-        cargarReproductor(data.videoUrl);
-        iniciarCuentaAtras(data.expiresAt);
+        currentUser = username;
+        currentToken = data.token;
+        expiresAt = data.expiresAt;
 
-        pingInterval = setInterval(async () => {
-          const pingRes = await fetch('/.netlify/functions/api', {
-            method: 'POST',
-            body: JSON.stringify({ action: 'heartbeat', username, token: data.token })
-          });
-          const pingData = await pingRes.json();
-          if (!pingData.valid) {
-            expulsar(pingData.reason);
-          }
-        }, 8000);
+        document.getElementById("login-box").style.display = "none";
+        document.getElementById("player-box").style.display = "block";
 
-      } catch (err) {
-        errorDiv.textContent = 'Error de conexión con el servidor.';
+        await loadProtectedVideo(data.videoUrl);
+        startChecks();
+      } catch (e) {
+        err.textContent = "Error de conexión con el servidor.";
       }
     }
 
-    function cargarReproductor(url) {
-      const container = document.getElementById('player-container');
-      if (url.includes('youtube.com') || url.includes('youtu.be') || url.includes('drive.google.com') || url.includes('vimeo.com')) {
+    async function loadProtectedVideo(url) {
+      const container = document.getElementById("video-container");
+      container.innerHTML = "<p style='padding:40px;color:#aaa;'>Cargando vídeo protegido...</p>";
+
+      // Detectar si es YouTube, Drive o Vimeo (iframe)
+      const isEmbed = url.includes("youtube.com") || url.includes("youtu.be") ||
+                      url.includes("drive.google.com") || url.includes("vimeo.com");
+
+      if (isEmbed) {
         let embedUrl = url;
-        if (url.includes('watch?v=')) embedUrl = url.replace('watch?v=', 'embed/');
-        if (url.includes('youtu.be/')) embedUrl = url.replace('youtu.be/', 'www.youtube.com/embed/');
-        if (url.includes('drive.google.com') && url.includes('/view')) embedUrl = url.replace('/view', '/preview');
-        container.innerHTML = `<iframe src="${embedUrl}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
-      } else {
-        container.innerHTML = `<video src="${url}" controls autoplay controlsList="nodownload" oncontextmenu="return false;"></video>`;
+        if (url.includes("watch?v=")) {
+          const id = url.split("watch?v=")[1].split("&")[0];
+          embedUrl = `https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&disablekb=1`;
+        } else if (url.includes("youtu.be/")) {
+          const id = url.split("youtu.be/")[1].split("?")[0];
+          embedUrl = `https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&disablekb=1`;
+        } else if (url.includes("drive.google.com/file/d/")) {
+          const id = url.split("/d/")[1].split("/")[0];
+          embedUrl = `https://drive.google.com/file/d/${id}/preview`;
+        }
+
+        container.innerHTML = `
+          <div class="iframe-shield-top" oncontextmenu="return false;"></div>
+          <iframe src="${embedUrl}" allow="autoplay; fullscreen" allowfullscreen></iframe>
+        `;
+        return;
+      }
+
+      // Si es enlace directo (.mp4, .webm, etc.), enmascarar con Blob URL temporal
+      try {
+        const response = await fetch(url);
+        const blob = await response.blob();
+        const blobUrl = URL.createObjectURL(blob);
+
+        container.innerHTML = "";
+        const video = document.createElement("video");
+        video.src = blobUrl;
+        video.controls = true;
+        video.autoplay = true;
+        video.playsInline = true;
+        video.setAttribute("controlsList", "nodownload noplaybackrate");
+        video.setAttribute("disablePictureInPicture", "true");
+        video.oncontextmenu = () => false;
+
+        // Liberar la URL temporal de memoria en cuanto empieza a cargar
+        video.onloadeddata = () => {
+          URL.revokeObjectURL(blobUrl);
+        };
+
+        container.appendChild(video);
+      } catch (e) {
+        // Fallback si el servidor externo bloquea CORS
+        container.innerHTML = `
+          <video src="${url}" controls autoplay playsinline
+                 controlsList="nodownload noplaybackrate"
+                 disablePictureInPicture
+                 oncontextmenu="return false;"></video>
+        `;
       }
     }
 
-    function iniciarCuentaAtras(expiresAt) {
+    function startChecks() {
       timerInterval = setInterval(() => {
-        const diff = expiresAt - Date.now();
-        if (diff <= 0) {
-          expulsar('Tu tiempo de visualización ha terminado.');
+        const left = expiresAt - Date.now();
+        if (left <= 0) {
+          kickUser("Tu tiempo de acceso ha caducado.");
           return;
         }
-        const mins = Math.floor(diff / 60000);
-        const secs = Math.floor((diff % 60000) / 1000);
-        document.getElementById('countdown').textContent = 
-          `Tiempo restante: ${mins}:${secs < 10 ? '0' : ''}${secs}`;
+        const mins = Math.floor(left / 60000);
+        const secs = Math.floor((left % 60000) / 1000).toString().padStart(2, "0");
+        document.getElementById("timer").textContent = `Tiempo restante: ${mins}:${secs}`;
       }, 1000);
+
+      pingInterval = setInterval(async () => {
+        try {
+          const res = await fetch("/.netlify/functions/api", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "heartbeat",
+              username: currentUser,
+              token: currentToken
+            })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.valid) {
+            kickUser(data.reason || "Sesión cerrada.");
+          }
+        } catch (e) {}
+      }, 8000);
     }
 
-    function expulsar(motivo) {
+    function kickUser(reason) {
       clearInterval(timerInterval);
       clearInterval(pingInterval);
-      document.getElementById('player-container').innerHTML = '';
-      alert(motivo);
+      document.getElementById("video-container").innerHTML = "";
+      alert(reason);
       location.reload();
     }
   </script>
